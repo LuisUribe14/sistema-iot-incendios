@@ -1,0 +1,8 @@
+{
+  "INFLUXDB_URL": "https://example.invalid",
+  "INFLUXDB_ORG": "",
+  "INFLUXDB_BUCKET": "",
+  "INFLUXDB_TOKEN": "",
+  "token_lectura": "",
+  "org_id": ""
+}

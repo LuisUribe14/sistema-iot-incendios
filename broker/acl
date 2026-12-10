@@ -1,0 +1,31 @@
+# ACL del broker - Detector temprano de incendios multisensor con ESP32
+# Todo lo que no aparece aqui esta prohibido. Cada ESP32 solo escribe su lectura
+# y su topico de conexion (la LWT sale a su nombre); el Edge lee lecturas y
+# escribe resultados; el dashboard solo lee resultados y conexiones.
+
+user esp32_temperatura
+topic write incendios/cocina/temperatura
+topic write incendios/cocina/humedad
+topic write incendios/conexion/esp32_1
+
+user esp32_humo
+topic write incendios/cocina/humo
+topic write incendios/conexion/esp32_2
+
+user esp32_luz
+topic write incendios/cocina/luz
+topic write incendios/conexion/esp32_3
+
+user edge
+topic read incendios/cocina/+
+topic read incendios/conexion/+
+topic write incendios/edge/estado
+topic write incendios/edge/estadisticas
+topic write incendios/edge/kpi_humo
+topic write incendios/edge/kpi_temperatura
+topic write incendios/edge/kpi_luz
+topic write incendios/conexion/edge
+
+user dashboard
+topic read incendios/edge/#
+topic read incendios/conexion/+

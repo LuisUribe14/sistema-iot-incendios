@@ -1,0 +1,498 @@
+[
+  {
+    "id": "f1a0c0de00000001",
+    "type": "tab",
+    "label": "Dashboard incendios",
+    "disabled": false,
+    "info": "Versión final: el tablero lee de RabbitMQ (MQTT 1884) el estado y los KPI que publica el Edge, y consulta a InfluxDB Cloud la serie de tiempo que escriben los ESP32 (medición detector_incendios). Los datos de InfluxDB están en las variables de entorno de esta pestaña.",
+    "env": [
+      {
+        "name": "INFLUX_URL",
+        "value": "https://TU_URL_DE_INFLUXDB",
+        "type": "str"
+      },
+      {
+        "name": "INFLUX_ORG",
+        "value": "5a9bbc873f163cfa",
+        "type": "str"
+      },
+      {
+        "name": "INFLUX_BUCKET",
+        "value": "Incendios",
+        "type": "str"
+      },
+      {
+        "name": "INFLUX_TOKEN_LECTURA",
+        "value": "",
+        "type": "str"
+      }
+    ]
+  },
+  {
+    "id": "b0c0ffee00000001",
+    "type": "mqtt-broker",
+    "name": "RabbitMQ · MQTT 1884",
+    "broker": "localhost",
+    "port": "1884",
+    "clientid": "dashboard_incendios",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "15",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "ba5e000000000001",
+    "type": "ui-base",
+    "name": "Detector de incendios",
+    "path": "/dashboard",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-notification",
+      "ui-control"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "navigationStyle": "none",
+    "titleBarStyle": "default",
+    "showReconnectNotification": true,
+    "notificationDisplayTime": 1,
+    "showDisconnectNotification": true,
+    "allowInstall": false
+  },
+  {
+    "id": "7e3e000000000001",
+    "type": "ui-theme",
+    "name": "Tema incendios",
+    "colors": {
+      "surface": "#1c232c",
+      "primary": "#c8302c",
+      "bgPage": "#f3f5f8",
+      "groupBg": "#f3f5f8",
+      "groupOutline": "#f3f5f8"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "20px",
+      "groupGap": "16px",
+      "groupBorderRadius": "8px",
+      "widgetGap": "12px"
+    }
+  },
+  {
+    "id": "9a9e000000000001",
+    "type": "ui-page",
+    "name": "Cocina · detector temprano de incendios",
+    "ui": "ba5e000000000001",
+    "path": "/cocina",
+    "icon": "fire",
+    "layout": "grid",
+    "theme": "7e3e000000000001",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": 0,
+        "cols": 3
+      },
+      {
+        "name": "Tablet",
+        "px": 576,
+        "cols": 6
+      },
+      {
+        "name": "Small Desktop",
+        "px": 768,
+        "cols": 9
+      },
+      {
+        "name": "Desktop",
+        "px": 1024,
+        "cols": 12
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "960000000000001a",
+    "type": "ui-group",
+    "name": "Panel",
+    "page": "9a9e000000000001",
+    "width": 12,
+    "height": 1,
+    "order": 1,
+    "showTitle": false,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "1a000000000000e3",
+    "type": "inject",
+    "z": "f1a0c0de00000001",
+    "name": "Cada 1 s",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "tick",
+    "x": 150,
+    "y": 510,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "f0000000000000c1",
+    "type": "function",
+    "z": "f1a0c0de00000001",
+    "name": "Estado del panel",
+    "func": "﻿// Junta en un solo mensaje todo lo que muestra el panel.\n// Entradas (todas por RabbitMQ, complemento MQTT): incendios/edge/estado, estadisticas,\n// kpi_humo, kpi_temperatura y kpi_luz; incendios/conexion/<nodo>; un pulso cada 1 s;\n// y las series de InfluxDB (topic influx/historial) cada 15 s.\n// El panel no calcula los KPI: solo muestra lo que publica el Edge.\nconst ahora = Date.now() / 1000;\nconst st = context.get('st') || { estado: null, stats: null, nodos: {}, eventos: [],\n                                  historia: { luz: [], temperatura: [], humo: [], humedad: [] }, clave: null };\nst.historia.humedad = st.historia.humedad || [];\nst.historia.kpiHumo = st.historia.kpiHumo || [];\nst.historia.kpiTemp = st.historia.kpiTemp || [];\nconst t = msg.topic || '';\nconst p = msg.payload;\n\nconst NOMBRES = { esp32_1: 'ESP32-1 · temperatura y humedad', esp32_2: 'ESP32-2 · humo',\n                  esp32_3: 'ESP32-3 · luz', edge: 'Edge (Python)' };\nconst SENAL_DE_NODO = { esp32_1: 'temperatura', esp32_2: 'humo', esp32_3: 'luz' };\nconst TEXTO_ESTADO = { normal: 'NORMAL', prealarma: 'PREALARMA', alarma: 'ALARMA', sin_datos: 'SIN DATOS' };\n\nfunction agregar(serie, ts, v, alerta) {\n    if (!ts || typeof v !== 'number') return;\n    const ultimo = serie[serie.length - 1];\n    if (!ultimo || ultimo.t !== ts) serie.push({ t: ts, v, a: !!alerta });\n}\n\nfunction evento(nivel, texto) {\n    st.eventos.unshift({ t: ahora, nivel, texto });\n    st.eventos = st.eventos.slice(0, 12);\n}\n\nif (t === 'incendios/edge/estado' && p && typeof p === 'object') {\n    st.estado = p;\n    const pps = p.puntos_por_senal || {};\n    agregar(st.historia.luz, p.luz_ts, p.luz_pct, p.luz_anomala);\n    agregar(st.historia.temperatura, p.temp_ts, p.temp_c, (pps.temperatura || 0) > 0);\n    agregar(st.historia.humedad, p.humedad_ts, p.humedad_pct, false);\n    agregar(st.historia.humo, p.humo_ts, p.humo_aumento_pct, (pps.humo || 0) > 0);\n    st.historia.humoAdc = st.historia.humoAdc || [];\n    agregar(st.historia.humoAdc, p.humo_ts, p.humo_adc, (pps.humo || 0) > 0);\n\n    // Registro de eventos: cada cambio de estado o de señales faltantes.\n    const clave = p.estado + '|' + p.puntos + '|' + (p.faltantes || []).join(',');\n    if (clave !== st.clave) {\n        const causas = Object.keys(pps).filter(k => pps[k] > 0).map(k => k + ' +' + pps[k]);\n        let texto = 'Estado → ' + (TEXTO_ESTADO[p.estado] || p.estado) + ' (' + p.puntos + ' pts)';\n        if (causas.length) texto += ' · ' + causas.join(', ');\n        if ((p.faltantes || []).length) texto += ' · faltan: ' + p.faltantes.join(', ');\n        if (st.clave !== null) evento(p.estado, texto);\n        st.clave = clave;\n    }\n} else if (t === 'incendios/edge/estadisticas' && p && typeof p === 'object') {\n    st.stats = p;\n} else if (t === 'incendios/edge/kpi_humo' && p && typeof p === 'object') {\n    const antes = st.kpiHumo && st.kpiHumo.situacion === 'ok' ? st.kpiHumo.rango : null;\n    st.kpiHumo = p;\n    if (p.situacion === 'ok') {\n        agregar(st.historia.kpiHumo, p.ts_dato, p.valor_pct, p.puntos > 0);\n        const NOMBRE_RANGO = { normal: 'sin humo', leve: 'humo leve', denso: 'humo denso' };\n        if (antes !== null && antes !== p.rango) {\n            evento(p.rango === 'denso' ? 'alarma' : p.rango === 'leve' ? 'prealarma' : 'normal',\n                   'KPI humo → ' + NOMBRE_RANGO[p.rango] + ' (' + p.valor_pct + ' %)');\n        }\n    }\n} else if (t === 'incendios/edge/kpi_luz' && p && typeof p === 'object') {\n    const antes = st.kpiLuz && st.kpiLuz.situacion === 'ok' ? !!st.kpiLuz.anomala : null;\n    st.kpiLuz = p;\n    st.historia.kpiLuz = st.historia.kpiLuz || [];\n    if (p.situacion === 'ok') {\n        agregar(st.historia.kpiLuz, p.ts_dato, Math.max(0, p.valor_pts), p.anomala);\n        if (antes !== null && antes !== !!p.anomala) {\n            const MOTIVO = { subida: 'subida brusca', nivel_alto: 'nivel alto', ambas: 'subida brusca y nivel alto' };\n            evento(p.anomala ? 'prealarma' : 'normal',\n                   'KPI luz → ' + (p.anomala ? 'anómala, ' + MOTIVO[p.motivo] : 'normal') + ' (' + p.valor_pts.toFixed(1) + ' pts)');\n        }\n    }\n} else if (t === 'incendios/edge/kpi_temperatura' && p && typeof p === 'object') {\n    const antes = st.kpiTemp ? !!st.kpiTemp.alerta : null;\n    st.kpiTemp = p;\n    if (p.situacion === 'ok') agregar(st.historia.kpiTemp, p.ts_dato, p.valor_c_min, p.alerta);\n    if (antes !== null && antes !== !!p.alerta) {\n        evento(p.alerta ? 'prealarma' : 'normal',\n               'KPI temperatura → ' + (p.alerta ? 'calentamiento rápido' : 'por debajo del umbral') +\n               (typeof p.valor_c_min === 'number' ? ' (' + p.valor_c_min.toFixed(1) + ' °C/min)' : ''));\n    }\n} else if (t === 'influx/historial' && p && typeof p === 'object') {\n    // Series consultadas a InfluxDB (base de datos de serie de tiempo).\n    st.influx = p;\n} else if (t.startsWith('incendios/conexion/') && p && typeof p === 'object') {\n    const nodo = t.split('/').pop();\n    const antes = st.nodos[nodo] ? st.nodos[nodo].conexion : null;\n    st.nodos[nodo] = { conexion: p.conexion, desde: ahora };\n    if (antes !== null && antes !== p.conexion) {\n        evento(p.conexion === 'online' ? 'conexion' : 'desconexion',\n               (NOMBRES[nodo] || nodo) + (p.conexion === 'online' ? ' en línea' : ' fuera de línea'));\n    }\n}\n\n// Las gráficas muestran los últimos 10 min.\nfor (const k of Object.keys(st.historia)) st.historia[k] = st.historia[k].filter(h => h.t >= ahora - 600);\ncontext.set('st', st);\n\nconst edad = ts => (ts ? Math.max(0, Math.round(ahora - ts)) : null);\nconst e = st.estado;\nconst ultimoDato = { esp32_1: e && e.temp_ts, esp32_2: e && e.humo_ts, esp32_3: e && e.luz_ts, edge: e && e.ts };\nconst integ = (st.stats && st.stats.integridad) || {};\nconst nodos = ['esp32_1', 'esp32_1_humedad', 'esp32_2', 'esp32_3', 'edge'].map(n => {\n    if (n === 'esp32_1_humedad') {\n        const info = st.nodos.esp32_1;\n        const i = integ.humedad;\n        return { id: n, nombre: 'ESP32-1 · humedad (misma placa)', conexion: info ? info.conexion : 'sin registro',\n                 edad: edad(e && e.humedad_ts), perdidas: i ? i.perdidas : null, duplicadas: i ? i.duplicadas : null };\n    }\n    const info = st.nodos[n];\n    const i = integ[SENAL_DE_NODO[n]];\n    return {\n        id: n,\n        nombre: NOMBRES[n],\n        conexion: info ? info.conexion : 'sin registro',\n        edad: edad(ultimoDato[n]),\n        perdidas: i ? i.perdidas : null,\n        duplicadas: i ? i.duplicadas : null,\n    };\n});\n\n// El estado deja de ser vigente si el Edge está desconectado.\nconst edge = st.nodos.edge;\nconst vigente = !!e && edad(e.ts) <= 15 && !(edge && edge.conexion === 'offline');\n\nconst kh = st.kpiHumo || null;\nconst kt = st.kpiTemp || null;\nconst kl = st.kpiLuz || null;\nmsg.payload = { ahora, estado: e, stats: st.stats, historia: st.historia, nodos, eventos: st.eventos,\n                kpiHumo: kh, kpiTemp: kt, kpiLuz: kl, influx: st.influx || null,\n                edadInflux: st.influx ? edad(st.influx.ts) : null,\n                edadKpiLuz: kl ? edad(kl.ts) : null, edadKpiLuzDato: kl ? edad(kl.ts_dato) : null,\n                edadKpiHumo: kh ? edad(kh.ts) : null, edadKpiHumoDato: kh ? edad(kh.ts_dato) : null,\n                edadKpiTemp: kt ? edad(kt.ts) : null, edadKpiTempDato: kt ? edad(kt.ts_dato) : null,\n                vigente, edadEstado: e ? edad(e.ts) : null, edadLuz: e ? edad(e.luz_ts) : null,\n                edadTemp: e ? edad(e.temp_ts) : null, edadHumedad: e ? edad(e.humedad_ts) : null, edadHumo: e ? edad(e.humo_ts) : null };\nreturn msg;\n\n\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 470,
+    "y": 240,
+    "wires": [
+      [
+        "7e000000000000d1"
+      ]
+    ]
+  },
+  {
+    "id": "7e000000000000d1",
+    "type": "ui-template",
+    "z": "f1a0c0de00000001",
+    "group": "960000000000001a",
+    "page": "",
+    "ui": "",
+    "name": "Tablero final",
+    "order": 1,
+    "width": "0",
+    "height": "0",
+    "head": "",
+    "format": "<template>\n  <div class=\"dt\">\n    <nav class=\"dt-nav\" aria-label=\"Notificaciones por correo\">\n      <a href=\"/cuenta\">Mi cuenta y avisos por correo ↗</a>\n    </nav>\n\n    <section v-if=\"!p || !e\" class=\"dt-vacio\">\n      <span class=\"dt-vacio-punto\"></span>\n      <div>\n        <h2>Esperando al Edge</h2>\n        <p>El tablero se llena en cuanto el Edge publique su primer estado en RabbitMQ. Revisa que esté corriendo\n          <code>python edge\\edge_incendios.py</code> y que el complemento MQTT de RabbitMQ esté habilitado.</p>\n      </div>\n    </section>\n\n    <template v-else>\n      <!-- Estado general -->\n      <section class=\"dt-banda\" :class=\"'dt-b-' + claseEstado\" aria-live=\"polite\">\n        <div>\n          <div class=\"dt-banda-estado\"><span v-if=\"claseEstado === 'alarma'\" class=\"dt-latido\" aria-hidden=\"true\"></span>{{ textoEstado }}</div>\n          <p class=\"dt-banda-detalle\">{{ detalleEstado }}</p>\n        </div>\n        <div class=\"dt-banda-der\">\n          <ol class=\"dt-desglose\" aria-label=\"Puntos por señal\">\n            <li v-for=\"sp in desglose\" :key=\"sp.id\" :class=\"{ 'dt-suma': sp.pts > 0 }\">\n              <span class=\"dt-desglose-nombre\">{{ sp.nombre }}</span>\n              <span class=\"dt-desglose-pts\">{{ sp.falta ? 'sin dato' : (sp.pts > 0 ? '+' + sp.pts + ' pts' : '0 pts') }}</span>\n            </li>\n          </ol>\n          <div class=\"dt-total\"><span class=\"dt-total-num\">{{ e.puntos }}</span><span class=\"dt-total-uni\">pts</span></div>\n        </div>\n      </section>\n      <div class=\"dt-meta\">\n        <span><span class=\"dt-led\" :class=\"edgeEnLinea ? 'dt-led-on' : 'dt-led-off'\"></span>Edge {{ edgeEnLinea ? 'en línea' : 'fuera de línea' }}</span>\n        <span>RabbitMQ · MQTT 1884</span>\n        <span>InfluxDB Cloud</span>\n        <span>1 pt = prealarma · 2 pts o más = alarma</span>\n        <span class=\"dt-meta-der\">Actualizado {{ textoEdad(p.edadEstado) }}</span>\n      </div>\n\n      <!-- Indicadores clave -->\n      <div class=\"dt-kpis\">\n        <section class=\"dt-panel dt-kpi\" :class=\"{ 'dt-apagado': !kpiTempOk }\">\n          <header class=\"dt-cab\">\n            <h2>Velocidad de aumento de temperatura</h2>\n            <span class=\"dt-etq\" :class=\"kpiTempOk ? (kt.alerta ? 'dt-etq-leve' : 'dt-etq-normal') : 'dt-etq-na'\">{{ kpiTempOk ? (kt.alerta ? 'Calentamiento rápido' : 'Bajo el umbral') : 'Sin dato' }}</span>\n          </header>\n          <div class=\"dt-kpi-cuerpo\">\n            <svg viewBox=\"0 -14 200 134\" class=\"dt-gauge\" role=\"img\" :aria-label=\"'Temperatura actual ' + textoTempGauge\">\n              <path :d=\"ag(0, 80, 80)\" class=\"dt-g-fondo\" />\n              <path :d=\"ag(0, tempAlta, 80)\" class=\"dt-g-banda dt-gb-ok\" />\n              <path :d=\"ag(tempAlta, 80, 80)\" class=\"dt-g-banda dt-gb-denso\" />\n              <path v-if=\"tempOk\" :d=\"ag(0, Math.max(0.3, Math.min(80, e.temp_c)), 80)\" class=\"dt-g-valor\" :class=\"e.temp_c >= tempAlta ? 'dt-gv-denso' : (kpiTempOk && kt.alerta ? 'dt-gv-leve' : 'dt-gv-normal')\" />\n              <text x=\"100\" y=\"88\" text-anchor=\"middle\" class=\"dt-g-num\" :class=\"{ 'dt-g-chico': !tempOk }\">{{ textoTempGauge }}</text>\n              <text x=\"100\" y=\"108\" text-anchor=\"middle\" class=\"dt-g-uni\">{{ tempOk ? '°C · temperatura actual' : '' }}</text>\n              <text x=\"20\" y=\"118\" text-anchor=\"middle\" class=\"dt-g-esc\">0</text>\n              <text x=\"180\" y=\"118\" text-anchor=\"middle\" class=\"dt-g-esc\">80</text>\n              <text :x=\"pg(tempAlta, 80, 98).x\" :y=\"pg(tempAlta, 80, 98).y + 2\" text-anchor=\"middle\" class=\"dt-g-esc\">{{ tempAlta }}</text>\n            </svg>\n            <div class=\"dt-lado\">\n              <div class=\"dt-cifra\" :class=\"{ 'dt-cifra-alerta': kpiTempOk && kt.alerta }\">{{ textoKpiTemp }}<span v-if=\"kpiTempOk\"> °C/min</span></div>\n              <div class=\"dt-tendencia\" :class=\"'dt-t-' + (kpiTempOk ? kt.tendencia : 'na')\">\n                <svg v-if=\"kpiTempOk\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path :d=\"flecha\" /></svg>{{ textoTendencia }}\n              </div>\n              <p class=\"dt-nota\">Pendiente de la recta ajustada a las lecturas de los últimos 60 s. Desde {{ umbralTasa }} °C/min suma 1 punto; desde {{ tempAlta }} °C suma 2.</p>\n            </div>\n          </div>\n          <footer class=\"dt-pie\">{{ kt ? 'ESP32-1 leído ' + textoEdad(p.edadKpiTempDato) + ' · KPI publicado ' + textoEdad(p.edadKpiTemp) : 'Esperando incendios/edge/kpi_temperatura' }}</footer>\n        </section>\n\n        <section class=\"dt-panel dt-kpi\" :class=\"{ 'dt-apagado': !kpiLuzOk }\">\n          <header class=\"dt-cab\">\n            <h2>Subida de iluminación</h2>\n            <span class=\"dt-etq\" :class=\"'dt-etq-' + claseKpiLuz\">{{ textoKpiLuzCorto }}</span>\n          </header>\n          <div class=\"dt-kpi-cuerpo\">\n            <svg viewBox=\"0 -14 200 134\" class=\"dt-gauge\" role=\"img\" :aria-label=\"'Subida de iluminación ' + textoKpiLuzValor\">\n              <path :d=\"ag(0, 50, 50)\" class=\"dt-g-fondo\" />\n              <path :d=\"ag(0, umbralSubida, 50)\" class=\"dt-g-banda dt-gb-ok\" />\n              <path :d=\"ag(umbralSubida, 50, 50)\" class=\"dt-g-banda dt-gb-leve\" />\n              <path v-if=\"kpiLuzOk\" :d=\"ag(0, Math.max(0.2, Math.min(50, kl.valor_pts)), 50)\" class=\"dt-g-valor\" :class=\"kl.anomala ? 'dt-gv-leve' : 'dt-gv-normal'\" />\n              <text x=\"100\" y=\"88\" text-anchor=\"middle\" class=\"dt-g-num\" :class=\"{ 'dt-g-chico': !kpiLuzOk }\">{{ textoKpiLuzValor }}</text>\n              <text x=\"100\" y=\"108\" text-anchor=\"middle\" class=\"dt-g-uni\">{{ kpiLuzOk ? 'pts sobre 60 s' : '' }}</text>\n              <text x=\"20\" y=\"118\" text-anchor=\"middle\" class=\"dt-g-esc\">0</text>\n              <text x=\"180\" y=\"118\" text-anchor=\"middle\" class=\"dt-g-esc\">50</text>\n              <text :x=\"pg(umbralSubida, 50, 98).x\" :y=\"pg(umbralSubida, 50, 98).y\" text-anchor=\"middle\" class=\"dt-g-esc\">{{ umbralSubida }}</text>\n            </svg>\n            <div class=\"dt-lado\">\n              <dl class=\"dt-datos\">\n                <div><dt>I</dt><dd>{{ kl && typeof kl.i_pct === 'number' ? kl.i_pct.toFixed(1) + ' %' : '—' }}</dd><small>iluminación actual</small></div>\n                <div><dt>Ī</dt><dd>{{ kl && typeof kl.i_promedio_pct === 'number' ? kl.i_promedio_pct.toFixed(1) + ' %' : '—' }}</dd><small>promedio de 60 s</small></div>\n                <div><dt>S</dt><dd>{{ kpiLuzOk ? signo(kl.valor_pts) : '—' }}</dd><small>S = I − Ī</small></div>\n              </dl>\n              <p class=\"dt-nota\">{{ textoKpiLuz }}</p>\n            </div>\n          </div>\n          <footer class=\"dt-pie\">{{ kl ? 'ESP32-3 leído ' + textoEdad(p.edadKpiLuzDato) + ' · KPI publicado ' + textoEdad(p.edadKpiLuz) : 'Esperando incendios/edge/kpi_luz' }}</footer>\n        </section>\n      </div>\n\n      <!-- Serie de tiempo desde InfluxDB -->\n      <section class=\"dt-panel dt-hist\">\n        <header class=\"dt-hist-cab\">\n          <div>\n            <h2>Historial · InfluxDB Cloud</h2>\n            <p class=\"dt-nota\">Lo que escriben los ESP32 en el bucket <code>{{ hx && hx.bucket ? hx.bucket : 'InfluxDB' }}</code>, consultado con Flux: promedio cada {{ ventanaTxt }}.</p>\n          </div>\n          <div class=\"dt-rangos\" role=\"group\" aria-label=\"Rango de tiempo\">\n            <button v-for=\"r in rangos\" :key=\"r.id\" type=\"button\" :class=\"{ 'dt-activo': rangoActual === r.id }\" :aria-pressed=\"rangoActual === r.id\" @click=\"elegirRango(r.id)\">{{ r.txt }}</button>\n          </div>\n        </header>\n\n        <p v-if=\"hx && hx.error\" class=\"dt-error\">No se pudo consultar InfluxDB: {{ hx.error }}</p>\n        <p v-else-if=\"!hx\" class=\"dt-nota dt-cargando\">Consultando InfluxDB…</p>\n\n        <div v-if=\"hx\" class=\"dt-series\" @mouseleave=\"cursor = null\">\n          <div v-for=\"s in seriesHist\" :key=\"s.id\" class=\"dt-serie\">\n            <div class=\"dt-serie-info\">\n              <div class=\"dt-serie-nombre\">{{ s.nombre }}</div>\n              <div class=\"dt-serie-valor\">{{ s.valorCursor !== null ? s.valorCursor : s.ultimo }}<span>{{ s.unidad }}</span></div>\n              <div class=\"dt-serie-rango\">{{ cursor !== null ? horaCorta(cursor) : 'mín. ' + s.minimo + ' · máx. ' + s.maximo }}</div>\n            </div>\n            <svg viewBox=\"0 0 1000 132\" class=\"dt-serie-svg\" preserveAspectRatio=\"none\" role=\"img\" :aria-label=\"s.nombre + ' en InfluxDB'\" @mousemove=\"mover($event)\">\n              <line v-for=\"tk in ticks\" :key=\"s.id + 'g' + tk\" :x1=\"Xh(tk)\" :x2=\"Xh(tk)\" y1=\"6\" y2=\"126\" class=\"dt-rejilla\" vector-effect=\"non-scaling-stroke\" />\n              <line v-if=\"s.umbral !== null\" x1=\"0\" x2=\"1000\" :y1=\"Yh(s.umbral, s)\" :y2=\"Yh(s.umbral, s)\" class=\"dt-umbral\" :class=\"'dt-u-' + s.claseUmbral\" vector-effect=\"non-scaling-stroke\" />\n              <path v-if=\"s.area\" :d=\"s.area\" class=\"dt-area\" :class=\"'dt-area-' + s.id\" />\n              <polyline v-for=\"(seg, i) in s.segs\" :key=\"s.id + 's' + i\" :points=\"seg\" class=\"dt-linea\" :class=\"'dt-l-' + s.id\" vector-effect=\"non-scaling-stroke\" />\n              <line v-if=\"cursor !== null\" :x1=\"Xh(cursor)\" :x2=\"Xh(cursor)\" y1=\"0\" y2=\"132\" class=\"dt-cursor\" vector-effect=\"non-scaling-stroke\" />\n            </svg>\n            <div class=\"dt-serie-esc\">\n              <span :style=\"{ top: pctY(s.ymax, s) }\">{{ s.ymax }}</span>\n              <span v-if=\"s.umbral !== null\" class=\"dt-u-txt\" :class=\"'dt-ut-' + s.claseUmbral\" :style=\"{ top: pctY(s.umbral, s) }\">{{ s.txtUmbral }}</span>\n              <span :style=\"{ top: pctY(s.ymin, s) }\">{{ s.ymin }}</span>\n            </div>\n          </div>\n          <div class=\"dt-eje-t\">\n            <span v-for=\"tk in ticks\" :key=\"'tk' + tk\" :style=\"{ left: (Xh(tk) / 10) + '%' }\">{{ horaCorta(tk) }}</span>\n          </div>\n        </div>\n        <footer v-if=\"hx\" class=\"dt-pie\">{{ hx.puntos }} puntos · consultado {{ textoEdad(p.edadInflux) }} · se actualiza cada 15 s · las líneas se cortan donde no hubo datos</footer>\n      </section>\n    </template>\n  </div>\n</template>\n\n<script>\nexport default {\n  data () {\n    return { rangoLocal: null, cursor: null,\n             rangos: [{ id: '15m', txt: '15 min' }, { id: '1h', txt: '1 h' }, { id: '6h', txt: '6 h' }, { id: '24h', txt: '24 h' }] }\n  },\n  computed: {\n    p () { return this.msg && this.msg.payload && this.msg.payload.ahora ? this.msg.payload : null },\n    e () { return this.p ? this.p.estado : null },\n    u () { return Object.assign({ luz_alta_pct: 90, temp_alta_c: 57, temp_tasa_c_min: 8.3 }, (this.e && this.e.umbrales) || {}) },\n    claseEstado () {\n      if (!this.p.vigente) return 'novigente'\n      return { normal: 'normal', prealarma: 'prealarma', alarma: 'alarma' }[this.e.estado] || 'sindatos'\n    },\n    textoEstado () {\n      if (!this.p.vigente) return 'Estado no vigente'\n      return { normal: 'Normal', prealarma: 'Prealarma', alarma: 'Alarma', sin_datos: 'Sin datos' }[this.e.estado] || this.e.estado\n    },\n    detalleEstado () {\n      if (!this.p.vigente) return 'El Edge no está publicando; se muestra el último estado conocido.'\n      const falt = this.e.faltantes || []\n      if (this.e.estado === 'alarma') return 'Dos o más puntos: posible incendio. Revisa la cocina.'\n      if (this.e.estado === 'prealarma') return 'Una señal salió de lo normal. Vigila la cocina.'\n      if (falt.length) return 'Faltan datos de ' + falt.join(', ') + '.'\n      return 'Las señales están dentro de lo esperado.'\n    },\n    desglose () {\n      const pps = this.e.puntos_por_senal || {}\n      const falt = this.e.faltantes || []\n      return [['temperatura', 'Temperatura'], ['luz', 'Luz'], ['humo', 'Humo']]\n        .filter(([id]) => id !== 'humo' || (pps.humo || 0) > 0)\n        .map(([id, nombre]) => ({ id, nombre, pts: pps[id] || 0, falta: falt.includes(id) }))\n    },\n    edgeEnLinea () {\n      const n = (this.p.nodos || []).find(x => x.id === 'edge')\n      return this.p.vigente && !(n && n.conexion === 'offline')\n    },\n    kt () { return this.p.kpiTemp },\n    kl () { return this.p.kpiLuz },\n    kpiTempOk () { return !!this.kt && this.kt.situacion === 'ok' && typeof this.kt.valor_c_min === 'number' && this.p.vigente },\n    kpiLuzOk () { return !!this.kl && this.kl.situacion === 'ok' && typeof this.kl.valor_pts === 'number' && this.p.vigente },\n    tempAlta () { return this.u.temp_alta_c },\n    umbralTasa () { return this.kt ? this.kt.umbral_c_min : 8.3 },\n    umbralSubida () { return this.kl ? this.kl.umbral_subida_pts : 25 },\n    umbralNivel () { return this.kl ? this.kl.umbral_nivel_pct : 90 },\n    tempOk () { return typeof this.e.temp_c === 'number' && this.p.vigente && !(this.e.faltantes || []).includes('temperatura') },\n    textoTempGauge () { return this.tempOk ? this.e.temp_c.toFixed(1) : 'Sin dato' },\n    textoKpiTemp () {\n      if (!this.kpiTempOk) return 'Sin dato'\n      const v = this.kt.valor_c_min\n      return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1)\n    },\n    textoTendencia () {\n      if (!this.kt || !this.p.vigente) return 'El Edge no está publicando'\n      if (this.kt.situacion === 'sin_dato') return 'Más de 15 s sin lecturas del ESP32-1'\n      if (this.kt.situacion === 'insuficiente') return 'Faltan muestras: 3 en al menos 10 s'\n      return { aumento: 'Se está calentando', estable: 'Estable', enfriamiento: 'Se está enfriando' }[this.kt.tendencia] || ''\n    },\n    flecha () {\n      const t = this.kt && this.kt.tendencia\n      return t === 'aumento' ? 'M3 11 L8 5 L13 11' : t === 'enfriamiento' ? 'M3 5 L8 11 L13 5' : 'M2 8 L14 8'\n    },\n    textoKpiLuzValor () { return this.kpiLuzOk ? Math.max(0, this.kl.valor_pts).toFixed(1) : 'Sin dato' },\n    claseKpiLuz () { return !this.kpiLuzOk ? 'na' : (this.kl.anomala ? 'leve' : 'normal') },\n    textoKpiLuzCorto () {\n      if (!this.kpiLuzOk) return 'Sin dato'\n      return { normal: 'Normal', subida: 'Subida brusca', nivel_alto: 'Nivel alto', ambas: 'Subida y nivel alto' }[this.kl.motivo] || 'Normal'\n    },\n    textoKpiLuz () {\n      if (!this.kl) return 'Esperando el primer KPI del Edge.'\n      if (!this.p.vigente) return 'El Edge no está publicando.'\n      if (this.kl.situacion === 'sin_dato') return 'Más de 15 s sin lecturas del ESP32-3.'\n      if (this.kl.situacion === 'insuficiente') return 'Primera lectura: todavía no hay promedio de 60 s.'\n      return { normal: 'Subida menor de ' + this.umbralSubida + ' pts y luz bajo ' + this.umbralNivel + ' %: sin acción.',\n               subida: 'Subió ' + this.umbralSubida + ' pts o más de golpe, como una flama. Suma 1 punto.',\n               nivel_alto: 'Luz en ' + this.umbralNivel + ' % o más. Suma 1 punto.',\n               ambas: 'Subida brusca y nivel alto a la vez. Suma 1 punto.' }[this.kl.motivo]\n    },\n    hx () { return this.p.influx },\n    rangoActual () { return this.rangoLocal || (this.hx && this.hx.rango) || '1h' },\n    segRango () { return { '15m': 900, '1h': 3600, '6h': 21600, '24h': 86400 }[(this.hx && this.hx.rango) || '1h'] },\n    ventanaTxt () { return { '10s': '10 s', '30s': '30 s', '3m': '3 min', '10m': '10 min' }[this.hx && this.hx.ventana] || '30 s' },\n    tFin () { return this.hx ? this.hx.ts : this.p.ahora },\n    tIni () { return this.tFin - this.segRango },\n    ticks () {\n      const paso = { 900: 300, 3600: 900, 21600: 3600, 86400: 14400 }[this.segRango]\n      const out = []\n      for (let t = Math.ceil(this.tIni / paso) * paso; t <= this.tFin; t += paso) out.push(t)\n      return out\n    },\n    seriesHist () {\n      const sr = (this.hx && this.hx.series) || {}\n      const defs = [\n        { id: 'temperatura', nombre: 'Temperatura', unidad: ' °C', umbral: this.tempAlta, claseUmbral: 'denso', txtUmbral: 'alarma ' + this.tempAlta + ' °C', base: [20, 40] },\n        { id: 'luz', nombre: 'Iluminación', unidad: ' %', umbral: this.u.luz_alta_pct, claseUmbral: 'leve', txtUmbral: 'nivel alto ' + this.u.luz_alta_pct + ' %', base: [0, 100], fijo: true },\n        { id: 'humedad', nombre: 'Humedad', unidad: ' % HR', umbral: null, claseUmbral: '', txtUmbral: '', base: [0, 100], fijo: true }\n      ]\n      return defs.map(d => {\n        const pts = (sr[d.id] || []).filter(x => x[0] >= this.tIni - 60)\n        const vals = pts.map(x => x[1])\n        let ymin = d.base[0], ymax = d.base[1]\n        if (!d.fijo && vals.length) {\n          ymin = Math.min(ymin, Math.floor(Math.min(...vals) / 5) * 5)\n          ymax = Math.max(ymax, Math.ceil((Math.max(...vals, d.umbral || 0) + 3) / 5) * 5)\n        }\n        const s = Object.assign({}, d, { pts, ymin, ymax })\n        s.segs = this.cortar(pts, s)\n        s.area = s.segs.length === 1 && pts.length > 1 ? this.area(pts, s) : null\n        s.ultimo = vals.length ? vals[vals.length - 1].toFixed(1) : '—'\n        s.minimo = vals.length ? Math.min(...vals).toFixed(1) : '—'\n        s.maximo = vals.length ? Math.max(...vals).toFixed(1) : '—'\n        s.valorCursor = this.cursor !== null ? this.valorEn(pts, this.cursor) : null\n        return s\n      })\n    }\n  },\n  methods: {\n    elegirRango (r) { this.rangoLocal = r; this.send({ topic: 'rango', payload: r }) },\n    Xh (t) { return (t - this.tIni) / (this.tFin - this.tIni) * 1000 },\n    Yh (v, s) { return 8 + (s.ymax - Math.max(s.ymin, Math.min(s.ymax, v))) / (s.ymax - s.ymin) * 116 },\n    pctY (v, s) { return (this.Yh(v, s) / 132 * 100).toFixed(1) + '%' },\n    cortar (pts, s) {\n      const hueco = { 900: 30, 3600: 90, 21600: 540, 86400: 1800 }[this.segRango]\n      const segs = []\n      let act = []\n      pts.forEach((x, i) => {\n        if (i > 0 && x[0] - pts[i - 1][0] > hueco) { segs.push(act); act = [] }\n        act.push(this.Xh(x[0]).toFixed(1) + ',' + this.Yh(x[1], s).toFixed(1))\n      })\n      segs.push(act)\n      return segs.filter(g => g.length > 1).map(g => g.join(' '))\n    },\n    area (pts, s) {\n      const base = this.Yh(s.ymin, s).toFixed(1)\n      return 'M' + this.Xh(pts[0][0]).toFixed(1) + ',' + base + ' L' +\n        pts.map(x => this.Xh(x[0]).toFixed(1) + ',' + this.Yh(x[1], s).toFixed(1)).join(' L') +\n        ' L' + this.Xh(pts[pts.length - 1][0]).toFixed(1) + ',' + base + ' Z'\n    },\n    mover (ev) {\n      const r = ev.currentTarget.getBoundingClientRect()\n      this.cursor = this.tIni + (ev.clientX - r.left) / r.width * (this.tFin - this.tIni)\n    },\n    valorEn (pts, t) {\n      if (!pts.length) return null\n      let mejor = pts[0]\n      for (const x of pts) if (Math.abs(x[0] - t) < Math.abs(mejor[0] - t)) mejor = x\n      return Math.abs(mejor[0] - t) <= this.segRango / 40 ? mejor[1].toFixed(1) : '—'\n    },\n    pg (v, max, r) { const a = Math.PI * (1 - v / max); return { x: 100 + r * Math.cos(a), y: 100 - r * Math.sin(a) } },\n    ag (desde, hasta, max) {\n      const a = this.pg(desde, max, 80), b = this.pg(hasta, max, 80)\n      return 'M ' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + ' A 80 80 0 0 1 ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1)\n    },\n    signo (v) { return typeof v === 'number' ? (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) : '—' },\n    horaCorta (t) { return new Date(t * 1000).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) },\n    textoEdad (s) {\n      if (s === null || s === undefined) return 'sin dato'\n      if (s < 2) return 'ahora'\n      if (s < 60) return 'hace ' + s + ' s'\n      return 'hace ' + Math.floor(s / 60) + ' min ' + (s % 60) + ' s'\n    }\n  }\n}\n</script>\n\n<style>\n.dt {\n  --dt-sup: oklch(1 0 0);\n  --dt-tinta: oklch(0.24 0.018 255);\n  --dt-tinta-2: oklch(0.43 0.018 255);\n  --dt-tinta-3: oklch(0.52 0.014 255);\n  --dt-linea: oklch(0.905 0.007 255);\n  --dt-rej: oklch(0.945 0.005 255);\n  --dt-ok: oklch(0.56 0.13 152);\n  --dt-ok-fondo: oklch(0.955 0.035 152);\n  --dt-ok-tinta: oklch(0.42 0.1 152);\n  --dt-leve: oklch(0.75 0.15 75);\n  --dt-leve-fondo: oklch(0.965 0.05 85);\n  --dt-leve-tinta: oklch(0.47 0.1 65);\n  --dt-denso: oklch(0.56 0.2 27);\n  --dt-denso-tinta: oklch(0.48 0.18 27);\n  --dt-gris-fondo: oklch(0.95 0.006 255);\n  --dt-temp: oklch(0.55 0.17 35);\n  --dt-luz: oklch(0.62 0.14 85);\n  --dt-hum: oklch(0.52 0.12 245);\n  --dt-r: 10px;\n  --dt-ease: cubic-bezier(0.25, 1, 0.5, 1);\n  display: flex; flex-direction: column; gap: 16px; width: 100%;\n  color: var(--dt-tinta);\n  font-family: \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, -apple-system, Roboto, sans-serif;\n  font-size: 14px; line-height: 1.45; font-feature-settings: \"tnum\" 1;\n}\n.dt h2, .dt p { margin: 0; }\n.dt code { font-family: ui-monospace, \"Cascadia Mono\", Consolas, monospace; font-size: 12.5px; background: var(--dt-gris-fondo); padding: 1px 5px; border-radius: 4px; }\n.dt-nav { display: flex; justify-content: flex-end; margin-bottom: -6px; }\n.dt-nav a { color: var(--dt-denso-tinta); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }\n\n.dt-vacio { display: flex; gap: 16px; background: var(--dt-sup); border: 1px solid var(--dt-linea); border-radius: var(--dt-r); padding: 28px; max-width: 720px; }\n.dt-vacio h2 { font-size: 18px; font-weight: 650; margin-bottom: 6px; }\n.dt-vacio p { color: var(--dt-tinta-2); max-width: 64ch; }\n.dt-vacio-punto { flex: none; width: 12px; height: 12px; margin-top: 6px; border-radius: 50%; background: var(--dt-tinta-3); animation: dt-latir 1.6s var(--dt-ease) infinite; }\n\n.dt-banda { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; padding: 20px 26px; border-radius: var(--dt-r); color: oklch(1 0 0); transition: background-color 250ms var(--dt-ease), color 250ms var(--dt-ease); }\n.dt-b-normal { background: var(--dt-ok); }\n.dt-b-prealarma { background: var(--dt-leve); color: oklch(0.25 0.05 60); }\n.dt-b-alarma { background: var(--dt-denso); }\n.dt-b-sindatos { background: oklch(0.42 0.02 255); }\n.dt-b-novigente { background: var(--dt-sup); color: var(--dt-tinta-2); box-shadow: inset 0 0 0 2px var(--dt-linea); }\n.dt-banda-estado { display: flex; align-items: center; gap: 12px; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }\n.dt-banda-detalle { margin-top: 6px; font-size: 15px; opacity: 0.92; }\n.dt-banda-der { display: flex; align-items: center; gap: 22px; }\n.dt-desglose { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; }\n.dt-desglose li { display: flex; flex-direction: column; min-width: 96px; padding: 7px 12px; border-radius: 8px; background: color-mix(in oklch, currentColor 12%, transparent); }\n.dt-desglose li.dt-suma { background: color-mix(in oklch, currentColor 26%, transparent); }\n.dt-desglose-nombre { font-size: 12px; opacity: 0.85; }\n.dt-desglose-pts { font-size: 17px; font-weight: 650; white-space: nowrap; }\n.dt-total { display: flex; align-items: baseline; gap: 4px; }\n.dt-total-num { font-size: 52px; font-weight: 750; line-height: 1; letter-spacing: -0.03em; }\n.dt-total-uni { font-size: 15px; opacity: 0.85; }\n.dt-latido { width: 13px; height: 13px; border-radius: 50%; background: oklch(1 0 0); animation: dt-latir 1.1s var(--dt-ease) infinite; }\n@keyframes dt-latir { 0% { box-shadow: 0 0 0 0 oklch(1 0 0 / 0.7); } 70% { box-shadow: 0 0 0 12px oklch(1 0 0 / 0); } 100% { box-shadow: 0 0 0 0 oklch(1 0 0 / 0); } }\n.dt-meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: -6px; padding: 0 4px; font-size: 13px; color: var(--dt-tinta-2); }\n.dt-meta-der { margin-left: auto; }\n.dt-led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }\n.dt-led-on { background: var(--dt-ok); }\n.dt-led-off { background: var(--dt-denso); }\n\n.dt-panel { min-width: 0; background: var(--dt-sup); border: 1px solid var(--dt-linea); border-radius: var(--dt-r); padding: 18px 20px; }\n.dt-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }\n.dt-cab h2, .dt-hist-cab h2 { font-size: 16px; font-weight: 650; }\n.dt-pie { margin-top: 10px; font-size: 12px; color: var(--dt-tinta-3); }\n.dt-nota { font-size: 13px; color: var(--dt-tinta-2); }\n.dt-apagado .dt-g-valor { opacity: 0.4; }\n\n.dt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; }\n.dt-kpi-cuerpo { display: grid; grid-template-columns: 220px 1fr; gap: 22px; align-items: center; margin-top: 8px; }\n.dt-gauge { width: 100%; display: block; }\n.dt-g-fondo { fill: none; stroke: var(--dt-rej); stroke-width: 16; }\n.dt-g-banda { fill: none; stroke-width: 4; }\n.dt-gb-ok { stroke: var(--dt-ok); }\n.dt-gb-leve { stroke: var(--dt-leve); }\n.dt-gb-denso { stroke: var(--dt-denso); }\n.dt-g-valor { fill: none; stroke-width: 16; transition: stroke 250ms var(--dt-ease); }\n.dt-gv-normal { stroke: var(--dt-ok); }\n.dt-gv-leve { stroke: var(--dt-leve); }\n.dt-gv-denso { stroke: var(--dt-denso); }\n.dt-g-num { font-size: 34px; font-weight: 700; fill: var(--dt-tinta); letter-spacing: -0.02em; }\n.dt-g-chico { font-size: 22px; fill: var(--dt-tinta-3); font-weight: 600; }\n.dt-g-uni { font-size: 12.5px; fill: var(--dt-tinta-2); }\n.dt-g-esc { font-size: 11px; fill: var(--dt-tinta-3); }\n.dt-lado { display: flex; flex-direction: column; gap: 10px; }\n.dt-cifra { font-size: 44px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }\n.dt-cifra span { font-size: 16px; font-weight: 500; color: var(--dt-tinta-2); letter-spacing: 0; }\n.dt-apagado .dt-cifra { font-size: 30px; color: var(--dt-tinta-3); }\n.dt-cifra-alerta { color: var(--dt-denso-tinta); }\n.dt-tendencia { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 550; color: var(--dt-tinta-2); }\n.dt-tendencia svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }\n.dt-t-aumento { color: var(--dt-denso-tinta); }\n.dt-datos { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }\n.dt-datos > div { display: flex; flex-direction: column; }\n.dt-datos dt { font-family: ui-monospace, \"Cascadia Mono\", Consolas, monospace; font-size: 12px; font-weight: 700; color: var(--dt-tinta-2); }\n.dt-datos dd { margin: 0; font-size: 20px; font-weight: 650; }\n.dt-datos small { font-size: 12px; color: var(--dt-tinta-2); }\n\n.dt-etq { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 650; white-space: nowrap; }\n.dt-etq::before { content: \"\"; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }\n.dt-etq-normal { background: var(--dt-ok-fondo); color: var(--dt-ok-tinta); }\n.dt-etq-leve { background: var(--dt-leve-fondo); color: var(--dt-leve-tinta); }\n.dt-etq-na { background: var(--dt-gris-fondo); color: var(--dt-tinta-2); }\n\n/* Historial · InfluxDB */\n.dt-hist-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }\n.dt-hist-cab .dt-nota { margin-top: 3px; }\n.dt-rangos { display: inline-flex; border: 1px solid var(--dt-linea); border-radius: 8px; overflow: hidden; }\n.dt-rangos button { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border: 0; background: var(--dt-sup); color: var(--dt-tinta-2); cursor: pointer; transition: background-color 150ms var(--dt-ease), color 150ms var(--dt-ease); }\n.dt-rangos button + button { border-left: 1px solid var(--dt-linea); }\n.dt-rangos button:hover { background: var(--dt-gris-fondo); color: var(--dt-tinta); }\n.dt-rangos button:focus-visible { outline: 2px solid var(--dt-hum); outline-offset: -2px; }\n.dt-rangos button.dt-activo { background: var(--dt-tinta); color: oklch(1 0 0); }\n.dt-error { color: var(--dt-denso-tinta); font-size: 13.5px; padding: 10px 0; }\n.dt-cargando { padding: 24px 0; }\n.dt-series { display: flex; flex-direction: column; }\n.dt-serie { display: grid; grid-template-columns: 170px 1fr 92px; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--dt-rej); }\n.dt-serie-nombre { font-size: 13px; font-weight: 650; color: var(--dt-tinta-2); }\n.dt-serie-valor { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }\n.dt-serie-valor span { font-size: 13px; font-weight: 500; color: var(--dt-tinta-2); margin-left: 3px; letter-spacing: 0; }\n.dt-serie-rango { font-size: 12px; color: var(--dt-tinta-3); }\n.dt-serie-svg { width: 100%; height: 96px; display: block; cursor: crosshair; }\n.dt-serie-esc { position: relative; height: 96px; font-size: 11.5px; color: var(--dt-tinta-3); }\n.dt-serie-esc span { position: absolute; left: 0; transform: translateY(-50%); white-space: nowrap; }\n.dt-u-txt { font-weight: 600; }\n.dt-ut-denso { color: var(--dt-denso-tinta); }\n.dt-ut-leve { color: var(--dt-leve-tinta); }\n.dt-rejilla { stroke: var(--dt-rej); stroke-width: 1; }\n.dt-umbral { stroke-width: 1.25; stroke-dasharray: 5 4; }\n.dt-u-leve { stroke: var(--dt-leve); }\n.dt-u-denso { stroke: var(--dt-denso); }\n.dt-linea { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }\n.dt-l-temperatura { stroke: var(--dt-temp); }\n.dt-l-luz { stroke: var(--dt-luz); }\n.dt-l-humedad { stroke: var(--dt-hum); }\n.dt-area { opacity: 0.1; }\n.dt-area-temperatura { fill: var(--dt-temp); }\n.dt-area-luz { fill: var(--dt-luz); }\n.dt-area-humedad { fill: var(--dt-hum); }\n.dt-cursor { stroke: var(--dt-tinta-2); stroke-width: 1; stroke-dasharray: 3 3; }\n.dt-eje-t { position: relative; height: 22px; margin: 4px 106px 0 184px; font-size: 11.5px; color: var(--dt-tinta-3); }\n.dt-eje-t span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }\n\n@media (max-width: 760px) {\n  .dt-kpis { grid-template-columns: 1fr; }\n  .dt-kpi-cuerpo { grid-template-columns: 1fr; }\n  .dt-gauge { max-width: 240px; margin: 0 auto; }\n  .dt-banda-estado { font-size: 28px; }\n  .dt-banda-der { width: 100%; }\n  .dt-serie { grid-template-columns: 1fr; }\n  .dt-serie-esc { display: none; }\n  .dt-eje-t { margin: 4px 0 0; }\n  .dt-meta-der { margin-left: 0; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .dt-latido, .dt-vacio-punto { animation: none; }\n  .dt-banda, .dt-g-valor, .dt-rangos button { transition: none; }\n}\n</style>\n",
+    "storeOutMessages": true,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 720,
+    "y": 240,
+    "wires": [
+      [
+        "1f1f000000000002"
+      ]
+    ]
+  },
+  {
+    "id": "1a000000000000e1",
+    "type": "mqtt in",
+    "z": "f1a0c0de00000001",
+    "name": "Estado del Edge",
+    "topic": "incendios/edge/estado",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "b0c0ffee00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 60,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "1a000000000000e4",
+    "type": "mqtt in",
+    "z": "f1a0c0de00000001",
+    "name": "Estadísticas 60 s",
+    "topic": "incendios/edge/estadisticas",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "b0c0ffee00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 110,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "1a000000000000e5",
+    "type": "mqtt in",
+    "z": "f1a0c0de00000001",
+    "name": "KPI humo",
+    "topic": "incendios/edge/kpi_humo",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "b0c0ffee00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 160,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "1a000000000000e6",
+    "type": "mqtt in",
+    "z": "f1a0c0de00000001",
+    "name": "KPI temperatura",
+    "topic": "incendios/edge/kpi_temperatura",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "b0c0ffee00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 210,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "1a000000000000ea",
+    "type": "mqtt in",
+    "z": "f1a0c0de00000001",
+    "name": "KPI luz",
+    "topic": "incendios/edge/kpi_luz",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "b0c0ffee00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 260,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "1a000000000000e2",
+    "type": "mqtt in",
+    "z": "f1a0c0de00000001",
+    "name": "Conexión ESP32-1",
+    "topic": "incendios/conexion/esp32_1",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "b0c0ffee00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 310,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "1a000000000000e7",
+    "type": "mqtt in",
+    "z": "f1a0c0de00000001",
+    "name": "Conexión ESP32-2",
+    "topic": "incendios/conexion/esp32_2",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "b0c0ffee00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 360,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "1a000000000000e8",
+    "type": "mqtt in",
+    "z": "f1a0c0de00000001",
+    "name": "Conexión ESP32-3",
+    "topic": "incendios/conexion/esp32_3",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "b0c0ffee00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 410,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "1a000000000000e9",
+    "type": "mqtt in",
+    "z": "f1a0c0de00000001",
+    "name": "Conexión Edge",
+    "topic": "incendios/conexion/edge",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "b0c0ffee00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 460,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  },
+  {
+    "id": "1f1f000000000001",
+    "type": "inject",
+    "z": "f1a0c0de00000001",
+    "name": "Historial cada 15 s",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "15",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "3",
+    "topic": "historial",
+    "x": 170,
+    "y": 560,
+    "wires": [
+      [
+        "1f1f000000000002"
+      ]
+    ]
+  },
+  {
+    "id": "1f1f000000000002",
+    "type": "function",
+    "z": "f1a0c0de00000001",
+    "name": "Consulta Flux",
+    "func": "// Arma la consulta Flux a InfluxDB Cloud con el rango elegido en el tablero.\n// Los ESP32 escriben directo en InfluxDB Cloud (Práctica 05): medición \"detector_incendios\",\n// etiquetas device, SSID y zona; campos temperatura y humedad (ESP32-1) y luz (ESP32-3).\n// Entradas: el pulso cada 15 s y el selector de rango del tablero (topic \"rango\").\nconst RANGOS = { '15m': '10s', '1h': '30s', '6h': '3m', '24h': '10m' };\nif (msg.topic === 'rango' && RANGOS[msg.payload]) flow.set('rango', msg.payload);\nconst rango = flow.get('rango') || '1h';\nconst ventana = RANGOS[rango];\nconst bucket = env.get('INFLUX_BUCKET');\n\nconst flux = `from(bucket: \"${bucket}\")\n  |> range(start: -${rango})\n  |> filter(fn: (r) => r._measurement == \"detector_incendios\")\n  |> filter(fn: (r) => r._field == \"temperatura\" or r._field == \"humedad\" or r._field == \"luz\")\n  |> aggregateWindow(every: ${ventana}, fn: mean, createEmpty: false)\n  |> map(fn: (r) => ({ r with senal: r._field }))\n  |> keep(columns: [\"_time\", \"_value\", \"senal\"])`;\n\nmsg.url = env.get('INFLUX_URL') + '/api/v2/query?org=' + encodeURIComponent(env.get('INFLUX_ORG'));\nmsg.method = 'POST';\nmsg.headers = {\n    'Authorization': 'Token ' + env.get('INFLUX_TOKEN_LECTURA'),\n    'Content-Type': 'application/json',\n    'Accept': 'application/csv'\n};\nmsg.payload = JSON.stringify({ query: flux, type: 'flux',\n                               dialect: { header: true, annotations: [], delimiter: ',' } });\nmsg.rango = rango;\nmsg.ventana = ventana;\nmsg.bucket = bucket;\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 560,
+    "wires": [
+      [
+        "1f1f000000000003"
+      ]
+    ]
+  },
+  {
+    "id": "1f1f000000000003",
+    "type": "http request",
+    "z": "f1a0c0de00000001",
+    "name": "InfluxDB /api/v2/query",
+    "method": "use",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 630,
+    "y": 560,
+    "wires": [
+      [
+        "1f1f000000000004"
+      ]
+    ]
+  },
+  {
+    "id": "1f1f000000000004",
+    "type": "function",
+    "z": "f1a0c0de00000001",
+    "name": "Historial desde InfluxDB",
+    "func": "// Convierte la respuesta CSV de InfluxDB en series para el tablero.\n// Cada serie: [[segundos Unix, valor], ...] ordenada por tiempo.\nconst series = { temperatura: [], humedad: [], luz: [] };\nlet error = null;\nif (msg.statusCode !== 200) {\n    error = 'InfluxDB respondió ' + msg.statusCode + (typeof msg.payload === 'string' ? ': ' + msg.payload.slice(0, 160) : '');\n} else {\n    let idx = null;\n    for (const linea of String(msg.payload).split(/\\r?\\n/)) {\n        if (!linea.trim()) { idx = null; continue; }          // una tabla nueva empieza tras una línea vacía\n        const c = linea.split(',');\n        if (idx === null || c.includes('_time')) {            // encabezado de la tabla\n            idx = { t: c.indexOf('_time'), v: c.indexOf('_value'), s: c.indexOf('senal') };\n            continue;\n        }\n        const s = c[idx.s], v = parseFloat(c[idx.v]), t = Date.parse(c[idx.t]) / 1000;\n        if (series[s] && isFinite(v) && isFinite(t)) series[s].push([t, Math.round(v * 100) / 100]);\n    }\n    for (const k of Object.keys(series)) series[k].sort((a, b) => a[0] - b[0]);\n}\nmsg.topic = 'influx/historial';\nmsg.payload = { series, rango: msg.rango, ventana: msg.ventana, bucket: msg.bucket, ts: Date.now() / 1000, error,\n                puntos: Object.values(series).reduce((a, s) => a + s.length, 0) };\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 870,
+    "y": 560,
+    "wires": [
+      [
+        "f0000000000000c1"
+      ]
+    ]
+  }
+]

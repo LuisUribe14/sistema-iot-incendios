@@ -1,0 +1,12 @@
+{
+  "_nota": "Copia este archivo como usuarios_mqtt.json y reemplaza los valores solo en tu equipo.",
+  "broker": "localhost",
+  "puerto": 1883,
+  "usuarios": {
+    "esp32_temperatura": "CAMBIAR_LOCALMENTE",
+    "esp32_humo": "CAMBIAR_LOCALMENTE",
+    "esp32_luz": "CAMBIAR_LOCALMENTE",
+    "edge": "CAMBIAR_LOCALMENTE",
+    "dashboard": "CAMBIAR_LOCALMENTE"
+  }
+}

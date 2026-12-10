@@ -39,11 +39,12 @@ Este repositorio no contiene contraseñas, tokens, cuentas de correo ni credenci
 2. Si usarás InfluxDB Cloud, copia `influxdb/cloud_config.example.json` como `influxdb/cloud_config.json` y completa organización, bucket y tokens.
 3. Para las placas, copia los archivos `secretos.h.example` e `influx_secretos.h.example` con los nombres que espera cada firmware y agrega tus credenciales locales.
 4. Para el servicio Edge, instala la dependencia con `pip install -r requirements.txt` y configura los servicios y usuarios MQTT.
-5. Importa `dashboard/flows.json` en una instancia local de Node-RED y configura las credenciales requeridas desde esa instancia.
+5. Para el flujo de Node-RED, configura localmente la variable `INFLUX_TOKEN_LECTURA` y el endpoint de InfluxDB antes de desplegar; el export no debe contener tokens reales.
+6. Para habilitar alertas de correo, define la variable de entorno `SMTP_APP_PASSWORD` en el servicio Edge.
+7. Importa `dashboard/flows.json` en una instancia local de Node-RED y configura las credenciales requeridas desde esa instancia.
 
 Los valores de red, umbrales y servicios deben adaptarse a cada instalación. Las credenciales reales y los datos de usuarios se excluyeron deliberadamente de esta copia pública.
 
 ## Estado
 
 Prototipo funcional preparado para demostración académica e integración de componentes IoT. El despliegue depende de configurar los servicios, credenciales y placas disponibles en el entorno local.
-

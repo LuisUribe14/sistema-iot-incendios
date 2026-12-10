@@ -1,0 +1,13 @@
+{
+  "name": "dashboard-incendios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dashboard Node-RED del detector temprano de incendios (ITSON UCII)",
+  "scripts": {
+    "start": "node-red --settings settings.js --userDir ."
+  },
+  "dependencies": {
+    "@flowfuse/node-red-dashboard": "^1.33.0",
+    "node-red": "^4.1.16"
+  }
+}

@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+**/node_modules/
+**/__pycache__/
+**/*.py[cod]
+**/usuarios_mqtt.json
+**/cloud_config.json
+**/correo_config.json
+**/flows_cred.json
+**/secretos.h
+**/influx_secretos.h
+**/passwd
+**/registros/*.csv
+**/.config.*.json
+**/settings.local.js
